@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -45,6 +47,13 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -120,6 +129,11 @@ private fun YumyLauncher() {
     var headsetConnected by remember { mutableStateOf(false) }
     var usageWarning by remember { mutableStateOf("") }
     var resumeTick by remember { mutableIntStateOf(0) }
+    var folders by remember { mutableStateOf(loadFolders(prefs)) }
+    var folderDialog by remember { mutableStateOf(false) }
+    var folderNameDraft by remember { mutableStateOf("") }
+    var activeFolder by remember { mutableStateOf<String?>(null) }
+    var assignApp by remember { mutableStateOf<LaunchApp?>(null) }
     val activity = context as? Activity
     val lifecycleOwner = context as? LifecycleOwner
     DisposableEffect(lifecycleOwner) {
@@ -164,6 +178,49 @@ private fun YumyLauncher() {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color.Black, surface = Color(0xFF15171B))) {
         Box(Modifier.fillMaxSize()) {
+            if (folderDialog) {
+                AlertDialog(onDismissRequest = { folderDialog = false },
+                    title = { Text("Create pop-up folder") },
+                    text = { OutlinedTextField(value = folderNameDraft, onValueChange = { folderNameDraft = it.take(22) }, label = { Text("Folder name") }, singleLine = true) },
+                    confirmButton = { TextButton(onClick = {
+                        val name = folderNameDraft.trim()
+                        if (name.isNotEmpty() && !folders.containsKey(name)) {
+                            folders = folders + (name to emptyList())
+                            saveFolders(prefs, folders)
+                        }
+                        folderNameDraft = ""; folderDialog = false
+                    }) { Text("Create") } },
+                    dismissButton = { TextButton(onClick = { folderDialog = false }) { Text("Cancel") } })
+            }
+            activeFolder?.let { folder ->
+                val members = folders[folder].orEmpty().mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+                AlertDialog(onDismissRequest = { activeFolder = null },
+                    title = { Text(folder) },
+                    text = { Column {
+                        if (members.isEmpty()) Text("This folder is empty. Long-press an app and choose this folder to add it.")
+                        members.forEach { item -> TextButton(onClick = { launchApp(context, item); activeFolder = null }) { Text(item.label) } }
+                    } },
+                    confirmButton = { TextButton(onClick = { activeFolder = null }) { Text("Done") } },
+                    dismissButton = { TextButton(onClick = {
+                        folders = folders - folder; saveFolders(prefs, folders); activeFolder = null
+                    }) { Text("Delete folder") } })
+            }
+            assignApp?.let { app ->
+                AlertDialog(onDismissRequest = { assignApp = null },
+                    title = { Text("Add ${app.label} to folder") },
+                    text = { Column {
+                        if (folders.isEmpty()) Text("Create a folder first.")
+                        folders.keys.forEach { name -> TextButton(onClick = {
+                            folders = folders + (name to (folders[name].orEmpty() + app.packageName).distinct())
+                            saveFolders(prefs, folders); assignApp = null
+                        }) { Text(name) } }
+                        TextButton(onClick = {
+                            favorites = if (favorites.contains(app.packageName)) favorites - app.packageName else (favorites + app.packageName).takeLast(8)
+                            prefs.edit().putString("favorites", favorites.joinToString("|")).apply(); assignApp = null
+                        }) { Text(if (favorites.contains(app.packageName)) "Remove favorite" else "Add to favorites") }
+                    } },
+                    confirmButton = { TextButton(onClick = { assignApp = null }) { Text("Close") } })
+            }
             AsyncImage(model = wallpaper, contentDescription = "YUMY wallpaper", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = overlay)))
             if (showThemes) {
@@ -204,7 +261,9 @@ private fun YumyLauncher() {
                     clockFormat = clockFormat, onClockFormat = { clockFormat = it; prefs.edit().putString("clock_format", it).apply() },
                     clockSize = clockSize, onClockSize = { clockSize = it; prefs.edit().putString("clock_size", it).apply() },
                     hideStatusBar = hideStatusBar, onHideStatusBar = { hideStatusBar = it; prefs.edit().putBoolean("hide_status_bar", it).apply() },
-                    usageLimit = usageLimit, onUsageLimit = { usageLimit = it; prefs.edit().putInt("usage_limit", it.toInt()).apply() }
+                    usageLimit = usageLimit, onUsageLimit = { usageLimit = it; prefs.edit().putInt("usage_limit", it.toInt()).apply() },
+                    onFolders = { folderNameDraft = ""; folderDialog = true },
+                    onWidgets = { context.startActivity(Intent(context, WidgetStackActivity::class.java)) }
                 )
             } else {
                 Column(
@@ -248,6 +307,25 @@ private fun YumyLauncher() {
                         }
                         Spacer(Modifier.height(12.dp))
                     }
+                    if (true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("FOLDERS", color = secondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { folderNameDraft = ""; folderDialog = true }, modifier = Modifier.size(26.dp)) {
+                                Icon(Icons.Default.CreateNewFolder, contentDescription = "Create folder", tint = accent, modifier = Modifier.size(17.dp))
+                            }
+                        }
+                        if (folders.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                folders.keys.forEach { name ->
+                                    Text(name, color = foreground, fontSize = 11.sp,
+                                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .34f))
+                                            .clickable { activeFolder = name }.padding(horizontal = 12.dp, vertical = 8.dp))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(5.dp))
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (query.isBlank()) "All apps" else "Search results", color = foreground, fontSize = 21.sp,
                             fontWeight = FontWeight.Light, fontFamily = selectedFont(fontChoice))
@@ -269,10 +347,7 @@ private fun YumyLauncher() {
                         items(filtered, key = { it.packageName }) { app ->
                             AppLine(app, context, foreground, accent, fontChoice, iconStyle,
                                 onClick = { launchApp(context, app) },
-                                onLong = {
-                                    favorites = if (favorites.contains(app.packageName)) favorites - app.packageName else (favorites + app.packageName).takeLast(8)
-                                    prefs.edit().putString("favorites", favorites.joinToString("|")).apply()
-                                })
+                                onLong = { assignApp = app })
                         }
                     }
                     Text("Long-press an app to favorite", color = secondary.copy(alpha = .65f), fontSize = 9.sp)
@@ -303,7 +378,11 @@ private fun AppLine(app: LaunchApp, context: Context, foreground: Color, accent:
         if (iconStyle == "dots") {
             Box(Modifier.size(8.dp).background(accent, CircleShape))
         } else if (bitmap != null) {
-            val tint = if (iconStyle == "mono") ColorFilter.tint(accent) else null
+            val tint = when (iconStyle) {
+                "mono" -> ColorFilter.tint(accent)
+                "smart" -> ColorFilter.tint(iconAssistantColor(app))
+                else -> null
+            }
             Image(bitmap = bitmap, contentDescription = app.label,
                 modifier = Modifier.size(24.dp).clip(if (iconStyle == "round") CircleShape else RoundedCornerShape(6.dp)),
                 contentScale = ContentScale.Fit, colorFilter = tint)
@@ -384,13 +463,14 @@ private fun ThemeStudio(currentWallpaper: String, currentTheme: String, onClose:
 
 @Composable
 private fun LookSettings(onClose: () -> Unit, fontChoice: String, onFont: (String) -> Unit,
-                          iconStyle: String, onIconStyle: (String) -> Unit, overlay: Float,
-                          onOverlay: (Float) -> Unit, onThemes: () -> Unit,
-                          onNotification: () -> Unit, onUsage: () -> Unit, onHome: () -> Unit,
-                          clockFormat: String, onClockFormat: (String) -> Unit,
-                          clockSize: String, onClockSize: (String) -> Unit,
-                          hideStatusBar: Boolean, onHideStatusBar: (Boolean) -> Unit,
-                          usageLimit: Float, onUsageLimit: (Float) -> Unit) {
+                         iconStyle: String, onIconStyle: (String) -> Unit, overlay: Float,
+                         onOverlay: (Float) -> Unit, onThemes: () -> Unit,
+                         onNotification: () -> Unit, onUsage: () -> Unit, onHome: () -> Unit,
+                         clockFormat: String, onClockFormat: (String) -> Unit,
+                         clockSize: String, onClockSize: (String) -> Unit,
+                         hideStatusBar: Boolean, onHideStatusBar: (Boolean) -> Unit,
+                         usageLimit: Float, onUsageLimit: (Float) -> Unit,
+                         onFolders: () -> Unit, onWidgets: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().background(Color(0xF20A0C11)).verticalScroll(rememberScrollState()).padding(22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("APPEARANCE", color = Color.White, fontSize = 12.sp, letterSpacing = 3.sp)
@@ -434,8 +514,13 @@ private fun LookSettings(onClose: () -> Unit, fontChoice: String, onFont: (Strin
         Slider(value = usageLimit, onValueChange = onUsageLimit, valueRange = 15f..240f, steps = 14)
         Text("Requires Android Usage Access. YUMY displays a reminder; it does not block or lock apps.", color = Color.White.copy(alpha = .5f), fontSize = 10.sp)
         Spacer(Modifier.height(8.dp))
-        SettingHeading("ICON EXPERIENCE")
-        ChoiceRow(listOf("original" to "Original", "mono" to "Tinted", "round" to "Round", "dots" to "Dots"), iconStyle, onIconStyle)
+        SettingHeading("POP-UP FOLDERS & WIDGET STACKS")
+        SettingAction("Manage pop-up folders", "Group apps into compact launchable folders", onFolders)
+        SettingAction("Open widget stacks", "Add and arrange Android home-screen widgets", onWidgets)
+        Spacer(Modifier.height(12.dp))
+        SettingHeading("ICON ASSISTANT")
+        Text("Smart tint assigns a category-inspired color to installed app icons. Original app artwork is preserved in Original mode.", color = Color.White.copy(alpha = .58f), fontSize = 11.sp)
+        ChoiceRow(listOf("original" to "Original", "smart" to "Smart", "mono" to "Tinted", "round" to "Round", "dots" to "Dots"), iconStyle, onIconStyle)
     }
 }
 
@@ -463,6 +548,29 @@ private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onS
                     .clickable { onSelect(value) }.padding(vertical = 11.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 12.sp)
         }
+    }
+}
+
+private fun loadFolders(prefs: android.content.SharedPreferences): Map<String, List<String>> {
+    val names = prefs.getStringSet("folder_names", emptySet()).orEmpty()
+    return names.associateWith { name -> prefs.getStringSet("folder_$name", emptySet()).orEmpty().toList() }
+}
+
+private fun saveFolders(prefs: android.content.SharedPreferences, folders: Map<String, List<String>>) {
+    val editor = prefs.edit().putStringSet("folder_names", folders.keys.toSet())
+    folders.forEach { (name, packages) -> editor.putStringSet("folder_$name", packages.toSet()) }
+    editor.apply()
+}
+
+private fun iconAssistantColor(app: LaunchApp): Color {
+    val key = (app.label + app.packageName).lowercase(Locale.ROOT)
+    return when {
+        listOf("camera", "photo", "gallery", "instagram", "pinterest").any { it in key } -> Color(0xFFE7A5A5)
+        listOf("music", "spotify", "soundcloud", "youtube", "audio").any { it in key } -> Color(0xFFB8D6A5)
+        listOf("map", "travel", "grab", "uber").any { it in key } -> Color(0xFF9CC9D8)
+        listOf("chat", "message", "mail", "telegram", "whatsapp").any { it in key } -> Color(0xFFB9B0E2)
+        listOf("bank", "wallet", "pay", "finance").any { it in key } -> Color(0xFFE6C28F)
+        else -> Color(0xFFD6D0C5)
     }
 }
 

@@ -37,3 +37,30 @@ Preset wallpapers load from Unsplash URLs and require internet access. Local wal
 - Android Studio, JDK 17, Android SDK 35, Gradle 8.9.
 - GitHub Actions workflow builds a debug APK. It can build a signed release AAB when the documented `YUMY_KEYSTORE_*` secrets are configured.
 - No local Android Gradle build was run in the generation environment; run the GitHub Actions workflow to validate the full Android toolchain and produce installable artifacts.
+
+
+## v2.3.0 — Pro experience update
+
+### Pop-up folders
+- Create named folders from the home screen using the folder button.
+- Long-press an app in the full app list and choose a folder.
+- Tap a folder chip to open its pop-up and launch a contained app.
+- Folder membership is stored locally in SharedPreferences.
+
+### Widget Stacks
+- Open **Settings → Open widget stacks** to add widgets exposed by installed Android apps.
+- YUMY uses Android `AppWidgetHost` / `AppWidgetManager`; the system widget picker and provider configuration screens are used.
+- Multiple widgets can be kept in the stack and browsed with Previous / Next. Widget IDs are persisted locally.
+- Widget binding remains subject to Android system confirmation and device/vendor launcher restrictions.
+
+### Icon Assistant
+- Smart mode applies a category-inspired tint to installed app artwork (media, photo, messaging, navigation, finance, and general apps).
+- Original, Tinted, Round, and Dots modes remain available.
+- Smart categorization is heuristic and local; it does not download third-party icon packs or generate bespoke artwork for every app.
+
+### App identity
+- Added a YUMY adaptive launcher icon and density-specific legacy icons.
+- App version: **2.3.0** (versionCode 230).
+
+### Build verification
+The source archive and workflow are prepared, but no Android Gradle build was run in this environment. Run the GitHub Actions workflow to verify compilation and obtain the APK/AAB.

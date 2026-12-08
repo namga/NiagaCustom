@@ -64,3 +64,14 @@ Preset wallpapers load from Unsplash URLs and require internet access. Local wal
 
 ### Build verification
 The source archive and workflow are prepared, but no Android Gradle build was run in this environment. Run the GitHub Actions workflow to verify compilation and obtain the APK/AAB.
+
+
+## v2.3.1 — Alphabet Rail fast-scroll fix
+
+- Replaced the previous A–Z query-filter behavior with real list navigation.
+- Tapping or dragging across the right-side A–Z rail jumps to the first matching app.
+- If a letter has no installed apps, navigation moves to the next available initial (or the last app).
+- The rail is hidden while search text is active and no longer overwrites the search query.
+- App version: **2.3.1** (versionCode 231).
+
+The rail uses Jetpack Compose pointer input and `LazyListState.animateScrollToItem()` for touch/drag navigation. Build verification must be completed by GitHub Actions or Android Studio.

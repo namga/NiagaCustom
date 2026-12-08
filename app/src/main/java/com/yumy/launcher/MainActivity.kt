@@ -22,8 +22,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +29,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -71,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import java.text.SimpleDateFormat
+import java.text.Normalizer
 import java.util.Date
 import java.util.Calendar
 import java.util.Locale
@@ -135,13 +139,12 @@ private fun YumyLauncher() {
     var activeFolder by remember { mutableStateOf<String?>(null) }
     var assignApp by remember { mutableStateOf<LaunchApp?>(null) }
     val activity = context as? Activity
-    val lifecycleOwner = context as? LifecycleOwner
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) resumeTick++
         }
-        lifecycleOwner?.lifecycle?.addObserver(observer)
-        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
     SideEffect {
         activity?.window?.let { window ->
@@ -167,6 +170,8 @@ private fun YumyLauncher() {
     val filtered = remember(apps, query) {
         apps.filter { it.label.contains(query, ignoreCase = true) }.sortedBy { it.label.lowercase(Locale.ROOT) }
     }
+    val appListState = rememberLazyListState()
+    var activeLetter by remember { mutableStateOf("") }
     val favoriteApps = favorites.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
     val musicApps = remember(apps) { apps.filter { app ->
         val key = (app.label + " " + app.packageName).lowercase(Locale.ROOT)
@@ -343,7 +348,7 @@ private fun YumyLauncher() {
                             modifier = Modifier.fillMaxWidth())
                     }
                     Spacer(Modifier.height(5.dp))
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
+                    LazyColumn(state = appListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
                         items(filtered, key = { it.packageName }) { app ->
                             AppLine(app, context, foreground, accent, fontChoice, iconStyle,
                                 onClick = { launchApp(context, app) },
@@ -352,12 +357,33 @@ private fun YumyLauncher() {
                     }
                     Text("Long-press an app to favorite", color = secondary.copy(alpha = .65f), fontSize = 9.sp)
                 }
-                AlphabetRail(Modifier.align(Alignment.CenterEnd).statusBarsPadding().navigationBarsPadding().padding(end = 7.dp)) { letter ->
-                    query = letter
+                if (query.isBlank() && filtered.isNotEmpty()) {
+                    AlphabetRail(
+                        modifier = Modifier.align(Alignment.CenterEnd).statusBarsPadding().navigationBarsPadding().padding(end = 5.dp),
+                        activeLetter = activeLetter
+                    ) { letter ->
+                        activeLetter = letter
+                        val targetIndex = filtered.indexOfFirst { app ->
+                            normalizedInitial(app.label) == letter
+                        }.let { exact ->
+                            if (exact >= 0) exact else filtered.indexOfFirst { app ->
+                                (normalizedInitial(app.label)?.firstOrNull() ?: 'Z') > letter.first()
+                            }.let { next -> if (next >= 0) next else filtered.lastIndex }
+                        }
+                        appListState.requestScrollToItem(targetIndex)
+                    }
                 }
             }
         }
     }
+}
+
+
+private fun normalizedInitial(label: String): String? {
+    val first = label.trim().replace('Đ', 'D').replace('đ', 'd').firstOrNull() ?: return null
+    val normalized = Normalizer.normalize(first.toString().uppercase(Locale.ROOT), Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+    return normalized.firstOrNull()?.takeIf { it in 'A'..'Z' }?.toString()
 }
 
 private fun selectedFont(choice: String): FontFamily = when (choice) {
@@ -366,7 +392,6 @@ private fun selectedFont(choice: String): FontFamily = when (choice) {
     else -> FontFamily.SansSerif
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppLine(app: LaunchApp, context: Context, foreground: Color, accent: Color,
                     fontChoice: String, iconStyle: String, onClick: () -> Unit, onLong: () -> Unit) {
@@ -394,13 +419,56 @@ private fun AppLine(app: LaunchApp, context: Context, foreground: Color, accent:
 }
 
 @Composable
-private fun AlphabetRail(modifier: Modifier = Modifier, onLetter: (String) -> Unit) {
-    Column(modifier.width(20.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .15f)).padding(vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        ('A'..'Z').forEach { ch ->
-            Text(ch.toString(), color = Color.White.copy(alpha = .82f), fontSize = 9.sp, lineHeight = 15.sp,
-                modifier = Modifier.fillMaxWidth().clickable { onLetter(ch.toString()) }.padding(vertical = 1.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+private fun AlphabetRail(
+    modifier: Modifier = Modifier,
+    activeLetter: String,
+    onLetter: (String) -> Unit
+) {
+    val letters = ('A'..'Z').map { it.toString() }
+    Column(
+        modifier = modifier
+            .width(22.dp)
+            .fillMaxHeight(.70f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = .30f))
+            .padding(vertical = 5.dp)
+            .pointerInput(letters) {
+                val railHeight = size.height.toFloat().coerceAtLeast(1f)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    fun selectAt(y: Float) {
+                        val index = ((y / railHeight) * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                        onLetter(letters[index])
+                    }
+                    selectAt(down.position.y)
+                    down.consume()
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull() ?: break
+                        if (!change.pressed) break
+                        selectAt(change.position.y)
+                        change.consume()
+                    }
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly
+    ) {
+        letters.forEach { letter ->
+            val selected = activeLetter == letter
+            Text(
+                letter,
+                color = if (selected) Color(0xFF101114) else Color.White.copy(alpha = .78f),
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Color(0xFFE0D6C6) else Color.Transparent)
+                    .wrapContentHeight(Alignment.CenterVertically)
+            )
         }
     }
 }

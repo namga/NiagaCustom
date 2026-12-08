@@ -67,7 +67,7 @@ jobs:
       - name: Name debug APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/YUMY-Minimal-Launcher-v2.3.0-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/YUMY-Minimal-Launcher-v2.3.1-debug.apk
 
       - name: Build signed release AAB
         if: ${{ env.YUMY_KEYSTORE_BASE64 != '' && env.YUMY_KEYSTORE_PASSWORD != '' && env.YUMY_KEY_ALIAS != '' && env.YUMY_KEY_PASSWORD != '' }}
@@ -78,13 +78,13 @@ jobs:
       - name: Name signed release AAB
         if: ${{ env.YUMY_KEYSTORE_BASE64 != '' && env.YUMY_KEYSTORE_PASSWORD != '' && env.YUMY_KEY_ALIAS != '' && env.YUMY_KEY_PASSWORD != '' }}
         run: |
-          cp app/build/outputs/bundle/release/*.aab dist/YUMY-Minimal-Launcher-v2.3.0-release.aab
+          cp app/build/outputs/bundle/release/*.aab dist/YUMY-Minimal-Launcher-v2.3.1-release.aab
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: YUMY-Minimal-Launcher-v2-debug-${{ github.run_number }}
-          path: dist/YUMY-Minimal-Launcher-v2.3.0-debug.apk
+          path: dist/YUMY-Minimal-Launcher-v2.3.1-debug.apk
           if-no-files-found: error
 
       - name: Upload signed AAB
@@ -92,5 +92,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: YUMY-Minimal-Launcher-v2-release-${{ github.run_number }}
-          path: dist/YUMY-Minimal-Launcher-v2.3.0-release.aab
+          path: dist/YUMY-Minimal-Launcher-v2.3.1-release.aab
           if-no-files-found: error

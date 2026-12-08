@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -156,7 +157,7 @@ fun AppRow(app: LaunchApp, context: Context, fg: Color, muted: Color, tint: Colo
         }
     }, verticalAlignment=Alignment.CenterVertically) {
         if (icon != null) {
-            androidx.compose.foundation.Image(bitmap=androidx.compose.ui.graphics.asImageBitmap(iconToBitmap(icon)), contentDescription=null, modifier=Modifier.size(26.dp))
+            androidx.compose.foundation.Image(bitmap=iconToBitmap(icon).asImageBitmap(), contentDescription=null, modifier=Modifier.size(26.dp))
         } else Box(Modifier.size(26.dp).background(tint, CircleShape))
         Spacer(Modifier.width(16.dp))
         Text(app.label, color=fg, fontSize=17.sp, modifier=Modifier.weight(1f))

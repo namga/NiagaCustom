@@ -1,6 +1,7 @@
 package com.yumy.launcher
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +62,10 @@ fun Modifier.nightWallpaper(image: ImageBitmap?, enabled: Boolean, fallback: Col
         val height = (image.height * scale).roundToInt()
         drawImage(
             image = image,
-            dstOffset = IntOffset((size.width - width) / 2, (size.height - height) / 2),
+            dstOffset = IntOffset(
+                x = ((size.width - width) / 2f).roundToInt(),
+                y = ((size.height - height) / 2f).roundToInt()
+            ),
             dstSize = IntSize(width, height)
         )
         drawRect(Color.Black.copy(alpha = 0.52f))

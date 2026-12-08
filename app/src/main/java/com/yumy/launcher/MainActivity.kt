@@ -22,6 +22,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -120,12 +121,13 @@ private fun YumyLauncher() {
     var usageWarning by remember { mutableStateOf("") }
     var resumeTick by remember { mutableIntStateOf(0) }
     val activity = context as? Activity
-    DisposableEffect(activity) {
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) resumeTick++
         }
-        activity?.lifecycle?.addObserver(observer)
-        onDispose { activity?.lifecycle?.removeObserver(observer) }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
     SideEffect {
         activity?.window?.let { window ->
@@ -276,7 +278,6 @@ private fun YumyLauncher() {
                     Text("Long-press an app to favorite", color = secondary.copy(alpha = .65f), fontSize = 9.sp)
                 }
                 AlphabetRail(Modifier.align(Alignment.CenterEnd).statusBarsPadding().navigationBarsPadding().padding(end = 7.dp)) { letter ->
-                    // Quick jump by letter is implemented by filtering the list to the selected initial.
                     query = letter
                 }
             }

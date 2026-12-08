@@ -22,6 +22,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -288,6 +290,7 @@ private fun selectedFont(choice: String): FontFamily = when (choice) {
     else -> FontFamily.SansSerif
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppLine(app: LaunchApp, context: Context, foreground: Color, accent: Color,
                     fontChoice: String, iconStyle: String, onClick: () -> Unit, onLong: () -> Unit) {
@@ -380,13 +383,13 @@ private fun ThemeStudio(currentWallpaper: String, currentTheme: String, onClose:
 
 @Composable
 private fun LookSettings(onClose: () -> Unit, fontChoice: String, onFont: (String) -> Unit,
-                         iconStyle: String, onIconStyle: (String) -> Unit, overlay: Float,
-                         onOverlay: (Float) -> Unit, onThemes: () -> Unit,
-                         onNotification: () -> Unit, onUsage: () -> Unit, onHome: () -> Unit,
-                         clockFormat: String, onClockFormat: (String) -> Unit,
-                         clockSize: String, onClockSize: (String) -> Unit,
-                         hideStatusBar: Boolean, onHideStatusBar: (Boolean) -> Unit,
-                         usageLimit: Float, onUsageLimit: (Float) -> Unit) {
+                          iconStyle: String, onIconStyle: (String) -> Unit, overlay: Float,
+                          onOverlay: (Float) -> Unit, onThemes: () -> Unit,
+                          onNotification: () -> Unit, onUsage: () -> Unit, onHome: () -> Unit,
+                          clockFormat: String, onClockFormat: (String) -> Unit,
+                          clockSize: String, onClockSize: (String) -> Unit,
+                          hideStatusBar: Boolean, onHideStatusBar: (Boolean) -> Unit,
+                          usageLimit: Float, onUsageLimit: (Float) -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().background(Color(0xF20A0C11)).verticalScroll(rememberScrollState()).padding(22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("APPEARANCE", color = Color.White, fontSize = 12.sp, letterSpacing = 3.sp)

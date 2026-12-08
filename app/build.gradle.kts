@@ -12,8 +12,8 @@ android {
         applicationId = "com.yumy.launcher"
         minSdk = 23
         targetSdk = 35
-        versionCode = 101
-        versionName = "1.0.1"
+        versionCode = 220
+        versionName = "2.2.0"
     }
 
     buildTypes {
@@ -53,5 +53,6 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

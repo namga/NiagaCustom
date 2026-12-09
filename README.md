@@ -75,3 +75,21 @@ The source archive and workflow are prepared, but no Android Gradle build was ru
 - App version: **2.3.1** (versionCode 231).
 
 The rail uses Jetpack Compose pointer input and `LazyListState.animateScrollToItem()` for touch/drag navigation. Build verification must be completed by GitHub Actions or Android Studio.
+
+
+## v2.3.2 — Privacy Edition
+
+- Removed `QUERY_ALL_PACKAGES`; app discovery is scoped to activities matching `ACTION_MAIN` + `CATEGORY_LAUNCHER` through the manifest `<queries>` declaration. Android documents scoped intent queries as the preferred alternative to broad package visibility.
+- Removed Usage Access permission and the non-functional Usage Breaker UI/code. This release does not inspect app-usage history.
+- Removed the unused Notification Listener service and its settings shortcut. YUMY does not read notification content.
+- Removed the invalid `BIND_APPWIDGET` uses-permission declaration. Widget hosting continues through Android's widget picker/bind/configuration system flows.
+- Disabled Android backup for launcher preferences to avoid unintended backup of locally stored launcher configuration.
+- Added a separate `MAIN` + `LAUNCHER` intent filter so YUMY is visible in the app drawer as well as in Android's Home-app chooser.
+- Kept `INTERNET` only because preset wallpapers are fetched from HTTPS image URLs.
+- Version: **2.3.2** (versionCode 232).
+
+### Privacy scope and limitations
+This is a privacy-minimized build, not a guarantee that every Xiaomi/Motorola security scanner will approve the APK. Device-vendor reputation checks, signing identity, sideloading heuristics and other static checks can still trigger warnings. The launcher still needs to enumerate launchable apps because launching installed apps is its core function; visibility is limited to launcher activities rather than the full installed-package inventory.
+
+### Verification
+Manifest and source were reviewed for the removed broad/unused permissions. The ZIP is integrity-checked. A full Android Gradle build and OEM-device installation test have not been run in this environment; run GitHub Actions and test on Xiaomi and Motorola before distribution.

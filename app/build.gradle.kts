@@ -12,13 +12,15 @@ android {
         applicationId = "com.yumy.launcher"
         minSdk = 23
         targetSdk = 35
-        versionCode = 231
-        versionName = "2.3.1"
+        versionCode = 232
+        versionName = "2.3.2"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Configure signing with YUMY_KEYSTORE_FILE, YUMY_KEYSTORE_PASSWORD,
+            // YUMY_KEY_ALIAS and YUMY_KEY_PASSWORD in GitHub Actions secrets.
             val ks = System.getenv("YUMY_KEYSTORE_FILE")
             if (!ks.isNullOrBlank()) {
                 signingConfig = signingConfigs.create("release") {
@@ -47,7 +49,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")

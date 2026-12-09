@@ -1,12 +1,9 @@
 package com.yumy.launcher
 
 import android.app.Activity
-import android.app.AppOpsManager
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
-import android.os.Process
 import android.view.WindowManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,10 +17,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -130,23 +124,12 @@ private fun YumyLauncher() {
     var clockFormat by remember { mutableStateOf(prefs.getString("clock_format", "24h") ?: "24h") }
     var clockSize by remember { mutableStateOf(prefs.getString("clock_size", "large") ?: "large") }
     var hideStatusBar by remember { mutableStateOf(prefs.getBoolean("hide_status_bar", false)) }
-    var usageLimit by remember { mutableFloatStateOf(prefs.getInt("usage_limit", 60).toFloat()) }
     var headsetConnected by remember { mutableStateOf(false) }
-    var usageWarning by remember { mutableStateOf("") }
-    var resumeTick by remember { mutableIntStateOf(0) }
     var folders by remember { mutableStateOf(loadFolders(prefs)) }
     var folderDialog by remember { mutableStateOf(false) }
     var folderNameDraft by remember { mutableStateOf("") }
     var activeFolder by remember { mutableStateOf<String?>(null) }
     var assignApp by remember { mutableStateOf<LaunchApp?>(null) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     val activity = context as? Activity
     SideEffect {
         activity?.window?.let { window ->
@@ -179,10 +162,6 @@ private fun YumyLauncher() {
         val key = (app.label + " " + app.packageName).lowercase(Locale.ROOT)
         listOf("music", "spotify", "soundcloud", "deezer", "tidal", "youtube", "vlc", "poweramp").any { it in key }
     }.take(5) }
-    LaunchedEffect(apps, usageLimit, resumeTick) {
-        usageWarning = findUsageWarning(context, apps, usageLimit.toLong())
-    }
-
     MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color.Black, surface = Color(0xFF15171B))) {
         Box(Modifier.fillMaxSize()) {
             if (folderDialog) {
@@ -252,17 +231,20 @@ private fun YumyLauncher() {
             } else if (showSettings) {
                 LookSettings(
                     onClose = { showSettings = false },
-                    fontChoice = fontChoice, onFont = { fontChoice = it; prefs.edit().putString("font", it).apply() },
-                    iconStyle = iconStyle, onIconStyle = { iconStyle = it; prefs.edit().putString("icon_style", it).apply() },
-                    overlay = overlay, onOverlay = { overlay = it; prefs.edit().putFloat("overlay", it).apply() },
+                    fontChoice = fontChoice, onFont = {
+                        fontChoice = it; prefs.edit().putString("font", it).apply()
+                    },
+                    iconStyle = iconStyle, onIconStyle = {
+                        iconStyle = it; prefs.edit().putString("icon_style", it).apply()
+                    },
+                    overlay = overlay, onOverlay = {
+                        overlay = it; prefs.edit().putFloat("overlay", it).apply()
+                    },
                     onThemes = { showThemes = true },
-                    onNotification = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                    onUsage = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                     onHome = { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) },
                     clockFormat = clockFormat, onClockFormat = { clockFormat = it; prefs.edit().putString("clock_format", it).apply() },
                     clockSize = clockSize, onClockSize = { clockSize = it; prefs.edit().putString("clock_size", it).apply() },
                     hideStatusBar = hideStatusBar, onHideStatusBar = { hideStatusBar = it; prefs.edit().putBoolean("hide_status_bar", it).apply() },
-                    usageLimit = usageLimit, onUsageLimit = { usageLimit = it; prefs.edit().putInt("usage_limit", it.toInt()).apply() },
                     onFolders = { folderNameDraft = ""; folderDialog = true },
                     onWidgets = { context.startActivity(Intent(context, WidgetStackActivity::class.java)) }
                 )
@@ -287,11 +269,6 @@ private fun YumyLauncher() {
                     Text(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()),
                         color = foreground.copy(alpha = .86f), fontSize = 15.sp, fontFamily = selectedFont(fontChoice))
                     Spacer(Modifier.height(12.dp))
-                    if (usageWarning.isNotBlank()) {
-                        Text(usageWarning, color = Color(0xFFFFD7A3), fontSize = 11.sp,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .35f)).padding(10.dp))
-                        Spacer(Modifier.height(10.dp))
-                    }
                     if (headsetConnected && musicApps.isNotEmpty()) {
                         Text("NOW AVAILABLE · MUSIC", color = secondary, fontSize = 9.sp, letterSpacing = 2.sp)
                         Spacer(Modifier.height(6.dp))
@@ -308,23 +285,25 @@ private fun YumyLauncher() {
                         }
                         Spacer(Modifier.height(12.dp))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("FOLDERS", color = secondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { folderNameDraft = ""; folderDialog = true }, modifier = Modifier.size(26.dp)) {
-                            Icon(Icons.Default.CreateNewFolder, contentDescription = "Create folder", tint = accent, modifier = Modifier.size(17.dp))
-                        }
-                    }
-                    if (folders.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            folders.keys.forEach { name ->
-                                Text(name, color = foreground, fontSize = 11.sp,
-                                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .34f))
-                                        .clickable { activeFolder = name }.padding(horizontal = 12.dp, vertical = 8.dp))
+                    if (true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("FOLDERS", color = secondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { folderNameDraft = ""; folderDialog = true }, modifier = Modifier.size(26.dp)) {
+                                Icon(Icons.Default.CreateNewFolder, contentDescription = "Create folder", tint = accent, modifier = Modifier.size(17.dp))
                             }
                         }
+                        if (folders.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                folders.keys.forEach { name ->
+                                    Text(name, color = foreground, fontSize = 11.sp,
+                                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .34f))
+                                            .clickable { activeFolder = name }.padding(horizontal = 12.dp, vertical = 8.dp))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(5.dp))
                     }
-                    Spacer(Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (query.isBlank()) "All apps" else "Search results", color = foreground, fontSize = 21.sp,
                             fontWeight = FontWeight.Light, fontFamily = selectedFont(fontChoice))
@@ -357,7 +336,9 @@ private fun YumyLauncher() {
                         activeLetter = activeLetter
                     ) { letter ->
                         activeLetter = letter
-                        val targetIndex = filtered.indexOfFirst { app -> normalizedInitial(app.label) == letter }.let { exact ->
+                        val targetIndex = filtered.indexOfFirst { app ->
+                            normalizedInitial(app.label) == letter
+                        }.let { exact ->
                             if (exact >= 0) exact else filtered.indexOfFirst { app ->
                                 (normalizedInitial(app.label)?.firstOrNull() ?: 'Z') > letter.first()
                             }.let { next -> if (next >= 0) next else filtered.lastIndex }
@@ -369,6 +350,7 @@ private fun YumyLauncher() {
         }
     }
 }
+
 
 private fun normalizedInitial(label: String): String? {
     val first = label.trim().replace('Đ', 'D').replace('đ', 'd').firstOrNull() ?: return null
@@ -383,7 +365,6 @@ private fun selectedFont(choice: String): FontFamily = when (choice) {
     else -> FontFamily.SansSerif
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppLine(app: LaunchApp, context: Context, foreground: Color, accent: Color,
                     fontChoice: String, iconStyle: String, onClick: () -> Unit, onLong: () -> Unit) {
@@ -411,11 +392,19 @@ private fun AppLine(app: LaunchApp, context: Context, foreground: Color, accent:
 }
 
 @Composable
-private fun AlphabetRail(modifier: Modifier = Modifier, activeLetter: String, onLetter: (String) -> Unit) {
+private fun AlphabetRail(
+    modifier: Modifier = Modifier,
+    activeLetter: String,
+    onLetter: (String) -> Unit
+) {
     val letters = ('A'..'Z').map { it.toString() }
     Column(
-        modifier = modifier.width(22.dp).fillMaxHeight(.70f).clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = .30f)).padding(vertical = 5.dp)
+        modifier = modifier
+            .width(22.dp)
+            .fillMaxHeight(.70f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = .30f))
+            .padding(vertical = 5.dp)
             .pointerInput(letters) {
                 val railHeight = size.height.toFloat().coerceAtLeast(1f)
                 awaitEachGesture {
@@ -425,11 +414,13 @@ private fun AlphabetRail(modifier: Modifier = Modifier, activeLetter: String, on
                         onLetter(letters[index])
                     }
                     selectAt(down.position.y)
+                    down.consume()
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: break
                         if (!change.pressed) break
                         selectAt(change.position.y)
+                        change.consume()
                     }
                 }
             },
@@ -438,13 +429,19 @@ private fun AlphabetRail(modifier: Modifier = Modifier, activeLetter: String, on
     ) {
         letters.forEach { letter ->
             val selected = activeLetter == letter
-            Text(letter, color = if (selected) Color(0xFF101114) else Color.White.copy(alpha = .78f),
-                fontSize = 8.sp, lineHeight = 9.sp,
+            Text(
+                letter,
+                color = if (selected) Color(0xFF101114) else Color.White.copy(alpha = .78f),
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.size(18.dp).clip(CircleShape)
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
                     .background(if (selected) Color(0xFFE0D6C6) else Color.Transparent)
-                    .wrapContentHeight(Alignment.CenterVertically))
+                    .wrapContentHeight(Alignment.CenterVertically)
+            )
         }
     }
 }
@@ -509,11 +506,10 @@ private fun ThemeStudio(currentWallpaper: String, currentTheme: String, onClose:
 private fun LookSettings(onClose: () -> Unit, fontChoice: String, onFont: (String) -> Unit,
                          iconStyle: String, onIconStyle: (String) -> Unit, overlay: Float,
                          onOverlay: (Float) -> Unit, onThemes: () -> Unit,
-                         onNotification: () -> Unit, onUsage: () -> Unit, onHome: () -> Unit,
+                         onHome: () -> Unit,
                          clockFormat: String, onClockFormat: (String) -> Unit,
                          clockSize: String, onClockSize: (String) -> Unit,
                          hideStatusBar: Boolean, onHideStatusBar: (Boolean) -> Unit,
-                         usageLimit: Float, onUsageLimit: (Float) -> Unit,
                          onFolders: () -> Unit, onWidgets: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().background(Color(0xF20A0C11)).verticalScroll(rememberScrollState()).padding(22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -535,8 +531,6 @@ private fun LookSettings(onClose: () -> Unit, fontChoice: String, onFont: (Strin
         Slider(value = overlay, onValueChange = onOverlay, valueRange = .25f.. .85f)
         Spacer(Modifier.height(12.dp))
         SettingHeading("ANDROID INTEGRATION")
-        SettingAction("Notification access", "Configure Android notification permission", onNotification)
-        SettingAction("App usage access", "Configure usage permission", onUsage)
         SettingAction("Default launcher", "Choose YUMY as your Home app", onHome)
         Spacer(Modifier.height(18.dp))
         SettingHeading("YUMY PRO · PERSONALIZATION")
@@ -553,11 +547,6 @@ private fun LookSettings(onClose: () -> Unit, fontChoice: String, onFont: (Strin
             }
             Switch(checked = hideStatusBar, onCheckedChange = onHideStatusBar)
         }
-        SettingHeading("USAGE BREAKER · GENTLE REMINDER")
-        Text("Daily app-use reminder threshold: ${usageLimit.toInt()} minutes", color = Color.White.copy(alpha = .72f), fontSize = 12.sp)
-        Slider(value = usageLimit, onValueChange = onUsageLimit, valueRange = 15f..240f, steps = 14)
-        Text("Requires Android Usage Access. YUMY displays a reminder; it does not block or lock apps.", color = Color.White.copy(alpha = .5f), fontSize = 10.sp)
-        Spacer(Modifier.height(8.dp))
         SettingHeading("POP-UP FOLDERS & WIDGET STACKS")
         SettingAction("Manage pop-up folders", "Group apps into compact launchable folders", onFolders)
         SettingAction("Open widget stacks", "Add and arrange Android home-screen widgets", onWidgets)
@@ -621,22 +610,6 @@ private fun iconAssistantColor(app: LaunchApp): Color {
 private fun formatClock(format: String): String = if (format == "12h")
     SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
 else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-
-private fun findUsageWarning(context: Context, apps: List<LaunchApp>, limitMinutes: Long): String {
-    return try {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
-        if (mode != AppOpsManager.MODE_ALLOWED) return "Usage Breaker is ready · enable Usage Access in settings"
-        val cal = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-        val stats = (context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager)
-            .queryUsageStats(UsageStatsManager.INTERVAL_DAILY, cal.timeInMillis, System.currentTimeMillis())
-        val appMap = apps.associateBy { it.packageName }
-        val heavy = stats.orEmpty().filter { it.totalTimeInForeground >= limitMinutes * 60_000L }
-            .maxByOrNull { it.totalTimeInForeground }
-        val label = heavy?.let { appMap[it.packageName]?.label }
-        if (label != null) "$label has passed your ${limitMinutes}-minute daily reminder. Take a short break?" else ""
-    } catch (_: Exception) { "" }
-}
 
 private fun launchApp(context: Context, app: LaunchApp) {
     context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { context.startActivity(it) }

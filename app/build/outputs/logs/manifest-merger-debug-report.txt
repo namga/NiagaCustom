@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-36:12
-INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-36:12
-INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-36:12
-INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-36:12
+ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-30:12
+INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-30:12
+INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-30:12
+INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:1:1-30:12
 MERGED from [androidx.glance:glance:1.1.1] C:\Users\nguye\.gradle\caches\9.6.0\transforms\5b2d87a7072efb66a563582adc0ed754\transformed\glance-1.1.1\AndroidManifest.xml:2:1-7:12
 MERGED from [androidx.glance:glance-appwidget:1.1.1] C:\Users\nguye\.gradle\caches\9.6.0\transforms\063934813fa9a491246ea2179060a3ac\transformed\glance-appwidget-1.1.1\AndroidManifest.xml:17:1-61:12
 MERGED from [androidx.glance:glance-material3:1.1.1] C:\Users\nguye\.gradle\caches\9.6.0\transforms\a7d3c012bcc49e2c10813064d1725c30\transformed\glance-material3-1.1.1\AndroidManifest.xml:2:1-7:12
@@ -99,8 +99,8 @@ ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:9:5-67
 	android:name
 		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:9:22-64
 application
-ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:10:5-35:19
-INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:10:5-35:19
+ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:10:5-29:19
+INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:10:5-29:19
 MERGED from [androidx.glance:glance-appwidget:1.1.1] C:\Users\nguye\.gradle\caches\9.6.0\transforms\063934813fa9a491246ea2179060a3ac\transformed\glance-appwidget-1.1.1\AndroidManifest.xml:22:5-59:19
 MERGED from [androidx.glance:glance-appwidget:1.1.1] C:\Users\nguye\.gradle\caches\9.6.0\transforms\063934813fa9a491246ea2179060a3ac\transformed\glance-appwidget-1.1.1\AndroidManifest.xml:22:5-59:19
 MERGED from [androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\nguye\.gradle\caches\9.6.0\transforms\841113ea5e99af2dbdc8d0c6c52ea307\transformed\ui-tooling-release\AndroidManifest.xml:22:5-26:19
@@ -163,26 +163,6 @@ ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:28:9-82
 		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:28:55-79
 	android:name
 		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:28:19-54
-receiver#com.yumy.launcher.YumyDeviceAdminReceiver
-ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:29:9-34:20
-	android:exported
-		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:29:117-140
-	android:permission
-		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:29:59-116
-	android:name
-		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:29:19-58
-meta-data#android.app.device_admin
-ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:30:13-108
-	android:resource
-		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:30:64-105
-	android:name
-		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:30:24-63
-intent-filter#action:name:android.app.action.DEVICE_ADMIN_ENABLED
-ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:31:13-33:29
-action#android.app.action.DEVICE_ADMIN_ENABLED
-ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:32:17-82
-	android:name
-		ADDED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml:32:25-79
 uses-sdk
 INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from D:\Repo\NiagaCustom\app\src\main\AndroidManifest.xml

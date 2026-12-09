@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.yumy.launcher"
     android:versionCode="1"
-    android:versionName="1.0.0" >
+    android:versionName="1.0.1" >
 
     <uses-sdk
         android:minSdkVersion="23"
@@ -36,7 +36,6 @@
         android:icon="@mipmap/ic_launcher"
         android:label="YUMY Launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:testOnly="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" >
         <activity
@@ -57,20 +56,6 @@
         <activity
             android:name="com.yumy.launcher.WidgetStackActivity"
             android:exported="false" />
-
-        <receiver
-            android:name="com.yumy.launcher.YumyDeviceAdminReceiver"
-            android:exported="true"
-            android:permission="android.permission.BIND_DEVICE_ADMIN" >
-            <meta-data
-                android:name="android.app.device_admin"
-                android:resource="@xml/yumy_device_admin" />
-
-            <intent-filter>
-                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
-            </intent-filter>
-        </receiver>
-
         <activity
             android:name="androidx.glance.appwidget.action.ActionTrampolineActivity"
             android:enabled="true"

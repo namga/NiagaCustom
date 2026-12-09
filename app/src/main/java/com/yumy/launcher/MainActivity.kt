@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,10 +58,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +105,8 @@ data class LaunchApp(val label: String, val packageName: String)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent { YumyLauncher() }
@@ -108,6 +116,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun YumyLauncher() {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var apps by remember { mutableStateOf(loadApps(context)) }
     var query by remember { mutableStateOf("") }
@@ -129,6 +139,7 @@ private fun YumyLauncher() {
     var folderNameDraft by remember { mutableStateOf("") }
     var activeFolder by remember { mutableStateOf<String?>(null) }
     var assignApp by remember { mutableStateOf<LaunchApp?>(null) }
+    var searchFieldBounds by remember { mutableStateOf<Rect?>(null) }
     val activity = context as? Activity
     SideEffect {
         activity?.window?.let { window ->
@@ -155,6 +166,7 @@ private fun YumyLauncher() {
         apps.filter { it.label.contains(query, ignoreCase = true) }.sortedBy { it.label.lowercase(Locale.ROOT) }
     }
     val appListState = rememberLazyListState()
+    val favoriteListState = rememberLazyListState()
     var activeLetter by remember { mutableStateOf("") }
     val favoriteApps = favorites.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
     val musicApps = remember(apps) { apps.filter { app ->
@@ -162,7 +174,35 @@ private fun YumyLauncher() {
         listOf("music", "spotify", "soundcloud", "deezer", "tidal", "youtube", "vlc", "poweramp").any { it in key }
     }.take(5) }
     MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color.Black, surface = Color(0xFF15171B))) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(searchFieldBounds, showSettings, showThemes, folderDialog, activeFolder, assignApp) {
+                    detectTapGestures(
+                        onTap = { position ->
+                            if (searchFieldBounds?.contains(position) != true) {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            }
+                        },
+                        onDoubleTap = { position ->
+                            val isHomeScreen = !showSettings && !showThemes && !folderDialog && activeFolder == null && assignApp == null
+                            if (isHomeScreen && searchFieldBounds?.contains(position) != true) {
+                                val adminComponent = ComponentName(context, YumyDeviceAdminReceiver::class.java)
+                                val devicePolicyManager = context.getSystemService(DevicePolicyManager::class.java)
+                                if (devicePolicyManager.isAdminActive(adminComponent)) {
+                                    runCatching { devicePolicyManager.lockNow() }
+                                } else {
+                                    context.startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Allow YUMY Launcher to lock the screen when you double tap.")
+                                    })
+                                }
+                            }
+                        }
+                    )
+                }
+        ) {
             if (folderDialog) {
                 AlertDialog(onDismissRequest = { folderDialog = false },
                     title = { Text("Create pop-up folder") },
@@ -249,7 +289,7 @@ private fun YumyLauncher() {
                 )
             } else {
                 Column(
-                    Modifier.fillMaxSize().then(if (hideStatusBar) Modifier else Modifier.statusBarsPadding()).navigationBarsPadding()
+                    Modifier.fillMaxSize().then(if (hideStatusBar) Modifier else Modifier.statusBarsPadding()).navigationBarsPadding().safeGesturesPadding()
                         .padding(start = 26.dp, end = 42.dp, top = 18.dp, bottom = 10.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -277,10 +317,16 @@ private fun YumyLauncher() {
                     if (favoriteApps.isNotEmpty()) {
                         Text("FAVORITES", color = secondary, fontSize = 9.sp, letterSpacing = 2.2.sp)
                         Spacer(Modifier.height(8.dp))
-                        favoriteApps.take(6).forEach { app ->
-                            AppLine(app, context, foreground, accent, fontChoice, iconStyle,
-                                onClick = { launchApp(context, app) },
-                                onLong = { favorites = favorites - app.packageName; prefs.edit().putString("favorites", favorites.joinToString("|")).apply() })
+                        LazyColumn(
+                            state = favoriteListState,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                            contentPadding = PaddingValues(bottom = 4.dp)
+                        ) {
+                            items(favoriteApps, key = { "favorite-${it.packageName}" }) { app ->
+                                AppLine(app, context, foreground, accent, fontChoice, iconStyle,
+                                    onClick = { launchApp(context, app) },
+                                    onLong = { favorites = favorites - app.packageName; prefs.edit().putString("favorites", favorites.joinToString("|")).apply() })
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                     }
@@ -303,14 +349,8 @@ private fun YumyLauncher() {
                         }
                         Spacer(Modifier.height(5.dp))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (query.isBlank()) "All apps" else "Search results", color = foreground, fontSize = 21.sp,
-                            fontWeight = FontWeight.Light, fontFamily = selectedFont(fontChoice))
-                        Spacer(Modifier.weight(1f))
-                        Text("${filtered.size}", color = secondary, fontSize = 10.sp)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .30f))
+                    Row(Modifier.fillMaxWidth().onGloballyPositioned { searchFieldBounds = it.boundsInRoot() }
+                        .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .30f))
                         .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Search, contentDescription = null, tint = secondary, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(9.dp))
@@ -319,30 +359,43 @@ private fun YumyLauncher() {
                             decorationBox = { inner -> if (query.isEmpty()) Text("Search apps", color = secondary, fontSize = 13.sp); inner() },
                             modifier = Modifier.fillMaxWidth())
                     }
-                    Spacer(Modifier.height(5.dp))
-                    LazyColumn(state = appListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            AppLine(app, context, foreground, accent, fontChoice, iconStyle,
-                                onClick = { launchApp(context, app) },
-                                onLong = { assignApp = app })
+                    if (query.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Search results", color = foreground, fontSize = 21.sp,
+                                fontWeight = FontWeight.Light, fontFamily = selectedFont(fontChoice))
+                            Spacer(Modifier.weight(1f))
+                            Text("${filtered.size}", color = secondary, fontSize = 10.sp)
                         }
+                        Spacer(Modifier.height(5.dp))
+                        LazyColumn(state = appListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
+                            items(filtered, key = { it.packageName }) { app ->
+                                AppLine(app, context, foreground, accent, fontChoice, iconStyle,
+                                    onClick = { launchApp(context, app) },
+                                    onLong = { assignApp = app })
+                            }
+                        }
+                        Text("Long-press an app to favorite", color = secondary.copy(alpha = .65f), fontSize = 9.sp)
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                    Text("Long-press an app to favorite", color = secondary.copy(alpha = .65f), fontSize = 9.sp)
                 }
-                if (query.isBlank() && filtered.isNotEmpty()) {
+                val railApps = if (query.isBlank()) favoriteApps else filtered
+                if (railApps.isNotEmpty()) {
                     AlphabetRail(
                         modifier = Modifier.align(Alignment.CenterEnd).statusBarsPadding().navigationBarsPadding().padding(end = 5.dp),
                         activeLetter = activeLetter
                     ) { letter ->
                         activeLetter = letter
-                        val targetIndex = filtered.indexOfFirst { app ->
+                        val targetIndex = railApps.indexOfFirst { app ->
                             normalizedInitial(app.label) == letter
                         }.let { exact ->
-                            if (exact >= 0) exact else filtered.indexOfFirst { app ->
+                            if (exact >= 0) exact else railApps.indexOfFirst { app ->
                                 (normalizedInitial(app.label)?.firstOrNull() ?: 'Z') > letter.first()
-                            }.let { next -> if (next >= 0) next else filtered.lastIndex }
+                            }.let { next -> if (next >= 0) next else railApps.lastIndex }
                         }
-                        appListState.requestScrollToItem(targetIndex)
+                        if (query.isBlank()) favoriteListState.requestScrollToItem(targetIndex)
+                        else appListState.requestScrollToItem(targetIndex)
                     }
                 }
             }
@@ -364,6 +417,7 @@ private fun selectedFont(choice: String): FontFamily = when (choice) {
     else -> FontFamily.SansSerif
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppLine(app: LaunchApp, context: Context, foreground: Color, accent: Color,
                     fontChoice: String, iconStyle: String, onClick: () -> Unit, onLong: () -> Unit) {

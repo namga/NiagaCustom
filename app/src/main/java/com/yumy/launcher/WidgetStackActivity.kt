@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -31,13 +32,18 @@ class WidgetStackActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         host = AppWidgetHost(this, WIDGET_HOST_ID)
         manager = AppWidgetManager.getInstance(this)
-        getPreferences(MODE_PRIVATE).getStringSet("widget_ids", emptySet()).orEmpty()
-            .mapNotNull { it.toIntOrNull() }.forEach { widgetIds.add(it) }
+        val saved = getPreferences(MODE_PRIVATE)
+        val orderedIds = saved.getString("widget_ids_ordered", null)
+            ?.split(",")?.mapNotNull { it.toIntOrNull() }
+            ?: saved.getStringSet("widget_ids", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.sorted()
+        orderedIds.filter { manager.getAppWidgetInfo(it) != null }.distinct().forEach { widgetIds.add(it) }
+        if (widgetIds.size != orderedIds.size) persistIds()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE5D6C6), background = Color(0xFF090B10), surface = Color(0xFF171A20))) {
-                Column(Modifier.fillMaxSize().background(Color(0xFF090B10)).padding(20.dp)) {
+                Column(Modifier.fillMaxSize().background(Color(0xFF090B10)).safeContentPadding().padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("WIDGET STACK", color = Color.White, style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.weight(1f))
@@ -91,36 +97,55 @@ class WidgetStackActivity : ComponentActivity() {
     }
 
     private fun pickWidget() {
+        // The host must be listening before the picker returns a bound widget.
+        runCatching { host.startListening() }
         val id = host.allocateAppWidgetId()
         pendingWidgetId = id
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-        startActivityForResult(intent, REQUEST_PICK_WIDGET)
+        try {
+            startActivityForResult(intent, REQUEST_PICK_WIDGET)
+        } catch (error: Exception) {
+            runCatching { host.deleteAppWidgetId(id) }
+            pendingWidgetId = -1
+            android.widget.Toast.makeText(this, "Unable to open Android widget picker", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     @Deprecated("Deprecated by Android; retained for the platform widget picker contract")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_WIDGET) {
-            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
-            if (resultCode == RESULT_OK && id >= 0) {
+            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId) ?: pendingWidgetId
+            if (resultCode == RESULT_OK && id >= 0 && manager.getAppWidgetInfo(id) != null) {
                 pendingWidgetId = id
                 val info = manager.getAppWidgetInfo(id)
                 if (info?.configure != null) {
                     pendingWidgetId = id
-                    host.startAppWidgetConfigureActivityForResult(this, id, 0, REQUEST_CONFIGURE_WIDGET, null)
+                    try {
+                        host.startAppWidgetConfigureActivityForResult(this, id, 0, REQUEST_CONFIGURE_WIDGET, null)
+                    } catch (error: Exception) {
+                        cleanupPendingWidget()
+                        android.widget.Toast.makeText(this, "This widget could not be configured", android.widget.Toast.LENGTH_LONG).show()
+                    }
                 } else addWidget(id)
-            } else if (pendingWidgetId >= 0) {
-                host.deleteAppWidgetId(pendingWidgetId)
-                pendingWidgetId = -1
-            }
+            } else cleanupPendingWidget()
         } else if (requestCode == REQUEST_CONFIGURE_WIDGET) {
             val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId) ?: pendingWidgetId
-            if (resultCode == RESULT_OK && id >= 0) addWidget(id) else if (pendingWidgetId >= 0) host.deleteAppWidgetId(pendingWidgetId)
+            if (resultCode == RESULT_OK && id >= 0 && manager.getAppWidgetInfo(id) != null) addWidget(id) else cleanupPendingWidget()
             pendingWidgetId = -1
         }
     }
 
+    private fun cleanupPendingWidget() {
+        if (pendingWidgetId >= 0) runCatching { host.deleteAppWidgetId(pendingWidgetId) }
+        pendingWidgetId = -1
+    }
+
     private fun addWidget(id: Int) {
+        if (manager.getAppWidgetInfo(id) == null) {
+            cleanupPendingWidget()
+            return
+        }
         if (id !in widgetIds) widgetIds.add(id)
         currentIndex = widgetIds.lastIndex
         persistIds()
@@ -134,6 +159,9 @@ class WidgetStackActivity : ComponentActivity() {
     }
 
     private fun persistIds() {
-        getPreferences(MODE_PRIVATE).edit().putStringSet("widget_ids", widgetIds.map { it.toString() }.toSet()).apply()
+        getPreferences(MODE_PRIVATE).edit()
+            .putString("widget_ids_ordered", widgetIds.joinToString(","))
+            .putStringSet("widget_ids", widgetIds.map { it.toString() }.toSet())
+            .apply()
     }
 }

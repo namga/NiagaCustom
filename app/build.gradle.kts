@@ -11,9 +11,9 @@ android {
     defaultConfig {
         applicationId = "com.yumy.launcher"
         minSdk = 23
-        targetSdk = 35
-        versionCode = 232
-        versionName = "2.3.2"
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0.1"
     }
 
     buildTypes {

@@ -1,0 +1,4 @@
+com.yumy.launcher.test.app-androidTest-0 D:\Repo\NiagaCustom\app\build\generated\res\resValues\androidTest\debug
+com.yumy.launcher.test.app-mergeDebugAndroidTestResources-1 D:\Repo\NiagaCustom\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\merged.dir
+com.yumy.launcher.test.app-mergeDebugAndroidTestResources-2 D:\Repo\NiagaCustom\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\stripped.dir
+com.yumy.launcher.test.app-debugAndroidTest-3 D:\Repo\NiagaCustom\app\build\intermediates\merged_res\debugAndroidTest\mergeDebugAndroidTestResources
